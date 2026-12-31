@@ -18,3 +18,8 @@ self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
   e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request)));
 });
+/* 
+コメントアウトの方法としてスラッシュで囲む方法もあります。
+この場合、複数行できます 
+*/
+  
