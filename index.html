@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>計算トレーニング</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2563eb">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--fg:#1c1f24;--sub:#6b7280;--acc:#2563eb;--ok:#16a34a;--ng:#dc2626;--line:#e5e7eb;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111317;--card:#1b1e24;--fg:#f1f3f5;--sub:#9aa3af;--acc:#60a5fa;--ok:#4ade80;--ng:#f87171;--line:#2b2f37}}
+:root[data-theme="dark"]{--bg:#111317;--card:#1b1e24;--fg:#f1f3f5;--sub:#9aa3af;--acc:#60a5fa;--ok:#4ade80;--ng:#f87171;--line:#2b2f37}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;min-height:100vh}
+main{max-width:420px;margin:0 auto;padding:20px 16px}
+h1{font-size:22px;margin:8px 0 4px}
+p.s{color:var(--sub);margin:0 0 20px;font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px}
+button{font:inherit;color:inherit;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:14px;cursor:pointer}
+button:active{transform:scale(.97)}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.modes button{font-size:17px;padding:18px 8px}
+.best{color:var(--sub);font-size:12px;display:block;margin-top:4px}
+.top{display:flex;justify-content:space-between;color:var(--sub);font-size:15px;margin-bottom:12px}
+.q{font-size:48px;font-weight:700;text-align:center;padding:28px 0 8px;font-variant-numeric:tabular-nums}
+.a{font-size:40px;text-align:center;min-height:56px;border-bottom:2px solid var(--acc);margin:0 24px 16px;font-variant-numeric:tabular-nums}
+.a.ok{color:var(--ok)}.a.ng{color:var(--ng)}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.pad button{font-size:24px;padding:16px 0}
+.pad .go{background:var(--acc);color:#fff;border-color:var(--acc)}
+.big{font-size:44px;font-weight:700;text-align:center;margin:4px 0}
+.row{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line);font-size:15px}
+.row:last-child{border:0}
+.ng{color:var(--ng)}
+.wide{width:100%;margin-top:8px;background:var(--acc);color:#fff;border-color:var(--acc)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<section id="home">
+  <h1>🧮 計算トレーニング</h1>
+  <p class="s">10問を何秒で解けるか挑戦しましょう。</p>
+  <div class="modes" id="modes"></div>
+</section>
+
+<section id="play" hidden>
+  <div class="top"><span id="no"></span><span id="tm"></span></div>
+  <div class="card"><div class="q" id="q"></div><div class="a" id="a"></div></div>
+  <div class="pad" id="pad"></div>
+</section>
+
+<section id="result" hidden>
+  <div class="card">
+    <div class="s" style="text-align:center;color:var(--sub)">結果</div>
+    <div class="big" id="sc"></div>
+    <div class="s" id="ti" style="text-align:center;margin:0"></div>
+  </div>
+  <div class="card" id="miss"></div>
+  <button class="wide" id="again">もう一度</button>
+  <button class="wide" id="back" style="background:var(--card);color:var(--fg);border-color:var(--line)">メニューへ</button>
+</section>
+</main>
+<script>
+(function(){
+var N=10,OPS={add:"＋",sub:"−",mul:"×"},MODES=[["add","足し算"],["sub","引き算"],["mul","掛け算"],["mix","ミックス"]];
+var $=function(i){return document.getElementById(i)};
+var r=function(n){return Math.floor(Math.random()*n)};
+var mode,qs,i,ok,miss,t0,timer,buf,lock;
+
+function best(m){try{return JSON.parse(localStorage.getItem("calc-best-"+m))}catch(e){return null}}
+function saveBest(m,c,t){try{var b=best(m);if(!b||c>b.c||(c===b.c&&t<b.t))localStorage.setItem("calc-best-"+m,JSON.stringify({c:c,t:t}))}catch(e){}}
+function show(id){["home","play","result"].forEach(function(s){$(s).hidden=s!==id})}
+
+function gen(m){
+  var k=m==="mix"?["add","sub","mul"][r(3)]:m,a,b,v;
+  if(k==="add"){a=2+r(98);b=2+r(98);v=a+b}
+  else if(k==="sub"){a=20+r(80);b=1+r(a-1);v=a-b}
+  else{a=2+r(8);b=2+r(8);v=a*b}
+  return {t:a+" "+OPS[k]+" "+b,a:v};
+}
+
+function home(){
+  clearInterval(timer);
+  var box=$("modes");box.textContent="";
+  MODES.forEach(function(x){
+    var b=document.createElement("button");b.textContent=x[1];
+    var s=document.createElement("span");s.className="best";
+    var bb=best(x[0]);s.textContent=bb?"ベスト "+bb.c+"/"+N+"・"+bb.t.toFixed(1)+"秒":"未挑戦";
+    b.appendChild(s);b.onclick=function(){start(x[0])};box.appendChild(b);
+  });
+  show("home");
+}
+
+function start(m){
+  mode=m;qs=[];for(var k=0;k<N;k++)qs.push(gen(m));
+  i=0;ok=0;miss=[];buf="";lock=false;t0=Date.now();
+  show("play");next();
+  clearInterval(timer);
+  timer=setInterval(function(){$("tm").textContent=((Date.now()-t0)/1000).toFixed(1)+"秒"},100);
+}
+
+function next(){
+  $("no").textContent=(i+1)+" / "+N;
+  $("q").textContent=qs[i].t+" =";
+  buf="";draw();$("a").className="a";
+}
+function draw(){$("a").textContent=buf||"\u00a0"}
+
+function submit(){
+  if(lock||buf==="")return;
+  lock=true;
+  var q=qs[i],good=Number(buf)===q.a,a=$("a");
+  if(good){ok++;a.className="a ok"}
+  else{miss.push({t:q.t,a:q.a,y:buf});a.className="a ng";a.textContent=buf+" → "+q.a}
+  setTimeout(function(){
+    lock=false;i++;
+    if(i>=N)finish();else next();
+  },good?250:900);
+}
+
+function finish(){
+  clearInterval(timer);
+  var t=(Date.now()-t0)/1000;
+  saveBest(mode,ok,t);
+  $("sc").textContent=ok+" / "+N+" 正解";
+  $("ti").textContent="タイム "+t.toFixed(1)+"秒";
+  var m=$("miss");m.textContent="";
+  if(!miss.length){m.textContent="全問正解です。お見事！"}
+  else{
+    var h=document.createElement("div");h.className="s";h.style.margin="0 0 6px";h.textContent="間違えた問題";m.appendChild(h);
+    miss.forEach(function(x){
+      var d=document.createElement("div");d.className="row";
+      var l=document.createElement("span");l.textContent=x.t+" = "+x.a;
+      var rr=document.createElement("span");rr.className="ng";rr.textContent="あなたの答え "+x.y;
+      d.appendChild(l);d.appendChild(rr);m.appendChild(d);
+    });
+  }
+  show("result");
+}
+
+var pad=$("pad");
+["7","8","9","4","5","6","1","2","3","消","0","決定"].forEach(function(k){
+  var b=document.createElement("button");b.textContent=k;
+  if(k==="決定")b.className="go";
+  b.onclick=function(){
+    if(lock)return;
+    if(k==="消")buf=buf.slice(0,-1);
+    else if(k==="決定")return submit();
+    else if(buf.length<4)buf+=k;
+    draw();
+  };
+  pad.appendChild(b);
+});
+$("again").onclick=function(){start(mode)};
+$("back").onclick=home;
+home();
+if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})})}
+})();
+</script>
+</body>
+</html>
